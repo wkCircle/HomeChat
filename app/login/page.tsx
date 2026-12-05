@@ -5,8 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   registerWithEmail,
   completeGoogleSignIn,
-  linkEmailIdentity,
-  linkGoogleIdentity,
   requestPasswordReset,
   signInWithEmail,
   signInWithGoogle,
@@ -20,7 +18,6 @@ function LoginPageInner() {
   const [mode, setMode] = useState<Mode>('sign-in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [providerPassword, setProviderPassword] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [isLoading, setLoading] = useState(false);
@@ -79,56 +76,6 @@ function LoginPageInner() {
 
   async function handleGoogle() {
     await exchangeErrorLabel(signInWithGoogle, 'Google sign-in failed');
-  }
-
-  async function handleLegacyLogin(event: React.FormEvent) {
-    event.preventDefault();
-    await exchangeErrorLabel(async () => {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email, password }),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.detail || 'Email or password incorrect');
-      }
-    }, 'Existing HomeAI sign-in failed');
-  }
-
-  async function handleLinkGoogle(event: React.FormEvent) {
-    event.preventDefault();
-    await exchangeErrorLabel(async () => {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email, password }),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.detail || 'Email or password incorrect');
-      }
-      await linkGoogleIdentity();
-    }, 'Google identity could not be linked');
-  }
-
-  async function handleLinkEmail(event: React.FormEvent) {
-    event.preventDefault();
-    await exchangeErrorLabel(async () => {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email, password }),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.detail || 'Email or password incorrect');
-      }
-      await linkEmailIdentity(email, providerPassword);
-    }, 'Email identity could not be linked');
   }
 
   async function handlePasswordReset() {
@@ -257,51 +204,6 @@ function LoginPageInner() {
           </p>
         )}
 
-        <details className="border-t border-gray-200 pt-4 dark:border-gray-700">
-          <summary className="cursor-pointer text-sm text-gray-500">
-            Existing HomeAI password account
-          </summary>
-          <p className="mt-3 text-xs text-gray-500">
-            Temporary rollback path for accounts not yet linked to Google Identity Platform.
-          </p>
-          <form onSubmit={handleLegacyLogin} className="mt-3 space-y-3">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-200">
-              Identity Platform email password
-              <input
-                type="password"
-                value={providerPassword}
-                onChange={(event) => setProviderPassword(event.target.value)}
-                autoComplete="current-password"
-                className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-400 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100"
-              />
-            </label>
-            <div className="grid gap-2">
-              <button
-                type="submit"
-                disabled={isLoading || !email || !password}
-                className="w-full rounded-xl border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600"
-              >
-                Sign in with existing HomeAI password
-              </button>
-              <button
-                type="button"
-                onClick={handleLinkGoogle}
-                disabled={isLoading || !email || !password}
-                className="w-full rounded-xl border border-indigo-300 px-4 py-2 text-sm text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-700"
-              >
-                Sign in and connect Google
-              </button>
-              <button
-                type="button"
-                onClick={handleLinkEmail}
-                disabled={isLoading || !email || !password || !providerPassword}
-                className="w-full rounded-xl border border-indigo-300 px-4 py-2 text-sm text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-700"
-              >
-                Sign in and connect email identity
-              </button>
-            </div>
-          </form>
-        </details>
       </div>
     </div>
   );
