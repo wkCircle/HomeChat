@@ -4,7 +4,13 @@ import type { UserSettingsController } from '@/lib/useUserSettings';
 import { SettingsPanel } from './SettingsPanel';
 
 const updatePassword = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/firebaseAuth', () => ({ updatePasswordLogin: updatePassword }));
+const connectGoogle = vi.hoisted(() => vi.fn());
+const disconnectGoogle = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/firebaseAuth', () => ({
+  updatePasswordLogin: updatePassword,
+  connectGoogleLogin: connectGoogle,
+  disconnectGoogleLogin: disconnectGoogle,
+}));
 
 function controller(overrides: Partial<UserSettingsController> = {}): UserSettingsController {
   return {
@@ -84,6 +90,7 @@ describe('SettingsPanel', () => {
       is_active: true,
       created_at: '2026-01-01T00:00:00Z',
       google_connected: true,
+      password_connected: false,
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -99,7 +106,7 @@ describe('SettingsPanel', () => {
     fireEvent.change(screen.getByLabelText('Confirm password'), {
       target: { value: 'correct-password' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Save password' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add password' }));
 
     expect(updatePassword).toHaveBeenCalledWith(
       'alice@example.test',
@@ -111,5 +118,33 @@ describe('SettingsPanel', () => {
         message: 'Password login added. Check your inbox to verify the login email.',
       }),
     ]));
+  });
+
+  it('confirms Google disconnection beside the action with the current password', async () => {
+    disconnectGoogle.mockResolvedValue(undefined);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      user_id: '22222222-2222-4222-8222-222222222222',
+      username: 'Alice',
+      email: 'alice@example.test',
+      display_name: 'Alice Example',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+      google_connected: true,
+      password_connected: true,
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    render(<SettingsPanel preferences={controller()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    await screen.findByText('alice@example.test');
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    fireEvent.change(screen.getByLabelText('Current password'), {
+      target: { value: 'current-password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm disconnect' }));
+
+    await vi.waitFor(() => expect(disconnectGoogle).toHaveBeenCalledWith(
+      'alice@example.test',
+      'current-password',
+    ));
   });
 });

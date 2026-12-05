@@ -11,6 +11,7 @@ import {
   signInWithEmailAndPassword,
   signInWithCredential,
   linkWithCredential,
+  unlink,
   signOut,
 } from '@firebase/auth';
 
@@ -133,12 +134,15 @@ async function verifiedEmailIdToken(email: string, password: string): Promise<st
   return idToken;
 }
 
-async function linkFirebaseIdentity(idToken: string): Promise<void> {
+async function linkFirebaseIdentity(
+  idToken: string,
+  provider?: 'google.com' | 'password',
+): Promise<void> {
   const response = await fetch('/api/auth/google/link', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
-    body: JSON.stringify({ id_token: idToken }),
+    body: JSON.stringify({ id_token: idToken, provider }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -183,6 +187,24 @@ export async function updatePasswordLogin(
   password: string,
 ): Promise<void> {
   const firebaseAuth = auth();
+  if (currentPassword) {
+    const emailCredential = await signInWithEmailAndPassword(
+      firebaseAuth,
+      email,
+      currentPassword,
+    );
+    try {
+      await reauthenticateWithCredential(
+        emailCredential.user,
+        EmailAuthProvider.credential(email, currentPassword),
+      );
+      await updatePassword(emailCredential.user, password);
+    } finally {
+      void signOut(firebaseAuth).catch(() => undefined);
+    }
+    return;
+  }
+
   const credential = await signInWithCredential(
     firebaseAuth,
     GoogleAuthProvider.credential(null, await selectGoogleAccessToken()),
@@ -190,23 +212,82 @@ export async function updatePasswordLogin(
   const user = credential.user;
   try {
     await linkFirebaseIdentity(await user.getIdToken(true));
-    const hasPasswordProvider = user.providerData.some(
-      (provider) => provider.providerId === EmailAuthProvider.PROVIDER_ID,
+    await linkWithCredential(user, EmailAuthProvider.credential(email, password));
+    await sendEmailVerification(user);
+    const passwordCredential = await signInWithEmailAndPassword(
+      firebaseAuth,
+      email,
+      password,
     );
-    if (hasPasswordProvider) {
-      if (!currentPassword) {
-        throw new Error(
-          'Enter your current password. If you forgot it, use Forgot password from the login page.',
-        );
-      }
-      await reauthenticateWithCredential(
-        user,
-        EmailAuthProvider.credential(email, currentPassword),
-      );
-      await updatePassword(user, password);
-    } else {
-      await linkWithCredential(user, EmailAuthProvider.credential(email, password));
-      await sendEmailVerification(user);
+    await linkFirebaseIdentity(
+      await passwordCredential.user.getIdToken(true),
+      'password',
+    );
+  } finally {
+    void signOut(firebaseAuth).catch(() => undefined);
+  }
+}
+
+export async function connectGoogleLogin(
+  email: string,
+  currentPassword: string,
+): Promise<void> {
+  if (!currentPassword) throw new Error('Enter your current password first.');
+  const firebaseAuth = auth();
+  const emailCredential = await signInWithEmailAndPassword(
+    firebaseAuth,
+    email,
+    currentPassword,
+  );
+  try {
+    const googleCredential = GoogleAuthProvider.credential(
+      null,
+      await selectGoogleAccessToken(),
+    );
+    const linkedCredential = await linkWithCredential(
+      emailCredential.user,
+      googleCredential,
+    );
+    await linkFirebaseIdentity(
+      await linkedCredential.user.getIdToken(true),
+      'google.com',
+    );
+  } finally {
+    void signOut(firebaseAuth).catch(() => undefined);
+  }
+}
+
+export async function disconnectGoogleLogin(
+  email: string,
+  currentPassword: string,
+): Promise<void> {
+  if (!currentPassword) throw new Error('Enter your current password first.');
+  const firebaseAuth = auth();
+  const credential = await signInWithEmailAndPassword(
+    firebaseAuth,
+    email,
+    currentPassword,
+  );
+  const user = credential.user;
+  try {
+    const providers = user.providerData.map((provider) => provider.providerId);
+    if (!providers.includes(GoogleAuthProvider.PROVIDER_ID)) {
+      throw new Error('Google is not connected to this account.');
+    }
+    if (!providers.includes(EmailAuthProvider.PROVIDER_ID)) {
+      throw new Error('Add email/password login before disconnecting Google.');
+    }
+    if (providers.length < 2) throw new Error('The last sign-in method cannot be disconnected.');
+    await unlink(user, GoogleAuthProvider.PROVIDER_ID);
+    const response = await fetch('/api/auth/google/disconnect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ id_token: await user.getIdToken(true) }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || 'Google could not be disconnected');
     }
   } finally {
     void signOut(firebaseAuth).catch(() => undefined);

@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { UserSettingsController } from '@/lib/useUserSettings';
 import type { UserSettings } from '@/lib/types';
-import { updatePasswordLogin } from '@/lib/firebaseAuth';
+import {
+  connectGoogleLogin,
+  disconnectGoogleLogin,
+  updatePasswordLogin,
+} from '@/lib/firebaseAuth';
 import { addNotification } from '@/lib/notifications';
 
 type Size = UserSettings['font_size'];
@@ -17,6 +21,9 @@ export function SettingsPanel({ preferences }: { preferences: UserSettingsContro
   const [accountError, setAccountError] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
+  const [googleActionPassword, setGoogleActionPassword] = useState('');
+  const [googleAction, setGoogleAction] = useState<'connect' | 'disconnect' | null>(null);
+  const [googleActionError, setGoogleActionError] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountNotice, setAccountNotice] = useState('');
@@ -111,6 +118,33 @@ export function SettingsPanel({ preferences }: { preferences: UserSettingsContro
     }
   };
 
+  const changeGoogle = async (connected: boolean) => {
+    if (!account) return;
+    if (!googleActionPassword) {
+      setGoogleActionError('Enter your current password first.');
+      return;
+    }
+    setAccountBusy(true);
+    setGoogleActionError('');
+    setAccountNotice('');
+    try {
+      if (connected) await disconnectGoogleLogin(account.email, googleActionPassword);
+      else await connectGoogleLogin(account.email, googleActionPassword);
+      setAccount((profile) => profile ? { ...profile, google_connected: !connected } : profile);
+      const message = connected ? 'Google sign-in disconnected.' : 'Google sign-in connected.';
+      setAccountNotice(message);
+      addNotification(message);
+      setGoogleActionPassword('');
+      setGoogleAction(null);
+    } catch (error) {
+      setGoogleActionError(
+        error instanceof Error ? error.message : 'Google sign-in could not be updated',
+      );
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
   return <>
     <button ref={trigger} type="button" onClick={() => openPanel('account')} title="Account" aria-label="Account"
       aria-haspopup="dialog" aria-expanded={open && section === 'account'}
@@ -165,21 +199,46 @@ export function SettingsPanel({ preferences }: { preferences: UserSettingsContro
                   <div><dt className="text-gray-500">Name</dt><dd className="text-gray-900 dark:text-gray-100">{account.display_name}</dd></div>
                   <div><dt className="text-gray-500">Email</dt><dd className="break-all text-gray-900 dark:text-gray-100">{account.email}</dd></div>
                   <div><dt className="text-gray-500">Status</dt><dd className="text-gray-900 dark:text-gray-100">{account.is_active ? 'Active' : 'Inactive'}</dd></div>
-                  <div><dt className="text-gray-500">Google sign-in</dt><dd className="text-gray-900 dark:text-gray-100">{account.google_connected ? 'Connected' : 'Not connected'}</dd></div>
                 </dl>
                 <details className="mt-4 text-xs text-gray-500">
                   <summary className="cursor-pointer">Technical details</summary>
                   <p className="mt-2 break-all">HomeAI user ID: {account.user_id}</p>
                   <p>Created: {new Date(account.created_at).toLocaleString()}</p>
                 </details>
-                {account.google_connected && <div className="mt-6 border-t border-gray-200 pt-4 dark:border-gray-700">
+                <div className="mt-6 border-t border-gray-200 pt-4 dark:border-gray-700">
+                  <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100">Sign-in methods</h4>
+                  <div className="mt-3 space-y-3">
+                    <div className="flex items-center justify-between gap-3 rounded-md border border-gray-200 p-3 dark:border-gray-700">
+                      <div><p className="text-sm font-medium">Google</p><p className="text-xs text-gray-500">{account.google_connected ? 'Connected' : 'Not connected'}</p></div>
+                      <button type="button" disabled={accountBusy || (!account.password_connected && account.google_connected)} onClick={() => {
+                        setGoogleAction(account.google_connected ? 'disconnect' : 'connect');
+                        setGoogleActionError('');
+                      }} className="rounded-md border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-gray-600">{account.google_connected ? 'Disconnect' : 'Connect'}</button>
+                    </div>
+                    <div className="rounded-md border border-gray-200 p-3 dark:border-gray-700">
+                      <p className="text-sm font-medium">Email/password</p>
+                      <p className="text-xs text-gray-500">{account.password_connected ? 'Connected' : 'Not connected'}</p>
+                    </div>
+                    {googleAction && <div className="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3 dark:border-indigo-900 dark:bg-indigo-950">
+                      <p className="text-sm font-medium">{googleAction === 'disconnect' ? 'Confirm Google disconnection' : 'Connect Google'}</p>
+                      <label className="mt-2 block text-sm">Current password<input type="password" autoComplete="current-password" value={googleActionPassword} onChange={(event) => setGoogleActionPassword(event.target.value)} className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-2 dark:border-gray-600 dark:bg-gray-700" /></label>
+                      {googleActionError && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-300">{googleActionError}</p>}
+                      <div className="mt-3 flex gap-2">
+                        <button type="button" disabled={accountBusy || !googleActionPassword} onClick={() => void changeGoogle(googleAction === 'disconnect')} className="rounded-md bg-indigo-500 px-3 py-1.5 text-sm text-white disabled:opacity-50">Confirm {googleAction}</button>
+                        <button type="button" disabled={accountBusy} onClick={() => { setGoogleAction(null); setGoogleActionPassword(''); setGoogleActionError(''); }} className="rounded-md border border-gray-300 px-3 py-1.5 text-sm dark:border-gray-600">Cancel</button>
+                      </div>
+                    </div>}
+                  </div>
+                  {account.google_connected && !account.password_connected && <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">Add email/password login before disconnecting Google.</p>}
+                </div>
+                <div className="mt-6 border-t border-gray-200 pt-4 dark:border-gray-700">
                   <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100">Email/password login</h4>
                   <p className="mt-1 text-xs text-gray-500">Add a password or change an existing password after confirming the current one.</p>
                   <label className="mt-3 block text-sm">Current password (leave blank only when adding your first password)<input type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-2 dark:border-gray-600 dark:bg-gray-700" /></label>
                   <label className="mt-3 block text-sm">New password<input type="password" minLength={6} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-2 dark:border-gray-600 dark:bg-gray-700" /></label>
                   <label className="mt-3 block text-sm">Confirm password<input type="password" minLength={6} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-2 dark:border-gray-600 dark:bg-gray-700" /></label>
-                  <button type="button" disabled={accountBusy || newPassword.length < 6 || confirmPassword.length < 6} onClick={() => void addPassword()} className="mt-3 rounded-md bg-indigo-500 px-3 py-2 text-sm text-white disabled:opacity-50">Save password</button>
-                </div>}
+                  <button type="button" disabled={accountBusy || newPassword.length < 6 || confirmPassword.length < 6 || (account.password_connected && !currentPassword)} onClick={() => void addPassword()} className="mt-3 rounded-md bg-indigo-500 px-3 py-2 text-sm text-white disabled:opacity-50">{account.password_connected ? 'Change password' : 'Add password'}</button>
+                </div>
               </>}
             </>}
             {preferences.isSavingSettings && <p role="status" className="mt-3 text-xs text-gray-500">Saving settings...</p>}
@@ -198,6 +257,7 @@ type AccountProfile = {
   is_active: boolean;
   created_at: string;
   google_connected: boolean;
+  password_connected: boolean;
 };
 
 function UserIcon() {

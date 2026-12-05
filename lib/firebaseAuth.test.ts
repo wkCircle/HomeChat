@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   linkWithCredential: vi.fn(),
   reauthenticateWithCredential: vi.fn(),
   updatePassword: vi.fn(),
+  signInWithEmailAndPassword: vi.fn(),
+  unlink: vi.fn(),
 }));
 
 vi.mock('@firebase/app', () => ({
@@ -23,17 +25,19 @@ vi.mock('@firebase/auth', () => ({
     static credential = vi.fn((email, password) => ({ email, password }));
   },
   GoogleAuthProvider: class {
+    static PROVIDER_ID = 'google.com';
     static credential = mocks.credential;
   },
   createUserWithEmailAndPassword: vi.fn(),
   getAuth: vi.fn(() => ({})),
   sendEmailVerification: vi.fn(),
   sendPasswordResetEmail: vi.fn(),
-  signInWithEmailAndPassword: vi.fn(),
+  signInWithEmailAndPassword: mocks.signInWithEmailAndPassword,
   signInWithCredential: mocks.signInWithCredential,
   linkWithCredential: mocks.linkWithCredential,
   reauthenticateWithCredential: mocks.reauthenticateWithCredential,
   updatePassword: mocks.updatePassword,
+  unlink: mocks.unlink,
   signOut: mocks.signOut,
 }));
 
@@ -41,6 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 200 })));
   mocks.signOut.mockResolvedValue(undefined);
+  mocks.credential.mockReturnValue({ providerId: 'google.com' });
   vi.stubEnv('NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID', 'public-client-id.apps.googleusercontent.com');
   Object.defineProperty(window, 'google', {
     configurable: true,
@@ -93,6 +98,7 @@ it('requires the current password when changing an existing provider password', 
     getIdToken: mocks.getIdToken,
   };
   mocks.signInWithCredential.mockResolvedValue({ user });
+  mocks.signInWithEmailAndPassword.mockResolvedValue({ user });
   const { updatePasswordLogin } = await import('./firebaseAuth');
 
   await updatePasswordLogin('person@example.com', 'old-password', 'new-password');
@@ -105,18 +111,53 @@ it('requires the current password when changing an existing provider password', 
   expect(mocks.linkWithCredential).not.toHaveBeenCalled();
 });
 
-it('rejects an existing-password change without current password', async () => {
-  mocks.getIdToken.mockResolvedValue('provider-id-token');
-  const user = {
+it('connects Google to the current password identity without replacing it', async () => {
+  const existingUser = {
     emailVerified: true,
-    providerData: [{ providerId: 'password' }],
     getIdToken: mocks.getIdToken,
   };
-  mocks.signInWithCredential.mockResolvedValue({ user });
-  const { updatePasswordLogin } = await import('./firebaseAuth');
+  const linkedUser = {
+    getIdToken: mocks.getIdToken,
+  };
+  mocks.signInWithEmailAndPassword.mockResolvedValue({ user: existingUser });
+  mocks.linkWithCredential.mockResolvedValue({ user: linkedUser });
+  mocks.getIdToken.mockResolvedValue('provider-id-token');
+  const { connectGoogleLogin } = await import('./firebaseAuth');
 
-  await expect(
-    updatePasswordLogin('person@example.com', '', 'new-password'),
-  ).rejects.toThrow('Enter your current password');
-  expect(mocks.updatePassword).not.toHaveBeenCalled();
+  await connectGoogleLogin('person@example.com', 'current-password');
+
+  expect(mocks.linkWithCredential).toHaveBeenCalledWith(
+    existingUser,
+    expect.objectContaining({ providerId: 'google.com' }),
+  );
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/auth/google/link',
+    expect.objectContaining({
+      body: JSON.stringify({
+        id_token: 'provider-id-token',
+        provider: 'google.com',
+      }),
+    }),
+  );
+});
+
+it('disconnects Google only when password remains available', async () => {
+  const user = {
+    providerData: [
+      { providerId: 'password' },
+      { providerId: 'google.com' },
+    ],
+    getIdToken: mocks.getIdToken,
+  };
+  mocks.signInWithEmailAndPassword.mockResolvedValue({ user });
+  mocks.getIdToken.mockResolvedValue('provider-id-token');
+  const { disconnectGoogleLogin } = await import('./firebaseAuth');
+
+  await disconnectGoogleLogin('person@example.com', 'current-password');
+
+  expect(mocks.unlink).toHaveBeenCalledWith(user, 'google.com');
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/auth/google/disconnect',
+    expect.objectContaining({ method: 'POST' }),
+  );
 });
