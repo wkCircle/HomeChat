@@ -7,8 +7,6 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   registerWithEmail: vi.fn(),
-  linkEmailIdentity: vi.fn(),
-  linkGoogleIdentity: vi.fn(),
   requestPasswordReset: vi.fn(),
   signInWithEmail: vi.fn(),
   signInWithGoogle: vi.fn(),
@@ -22,8 +20,6 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('../../lib/firebaseAuth', () => ({
   registerWithEmail: mocks.registerWithEmail,
-  linkEmailIdentity: mocks.linkEmailIdentity,
-  linkGoogleIdentity: mocks.linkGoogleIdentity,
   requestPasswordReset: mocks.requestPasswordReset,
   signInWithEmail: mocks.signInWithEmail,
   signInWithGoogle: mocks.signInWithGoogle,
@@ -80,28 +76,6 @@ it('shows HomeAI access denial without entering the chat application', async () 
   expect(mocks.push).not.toHaveBeenCalled();
 });
 
-it('can link Google after proving the existing HomeAI password', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
-  );
-  mocks.linkGoogleIdentity.mockResolvedValue(undefined);
-  render(<LoginPage />);
-
-  await userEvent.type(screen.getByRole('textbox', { name: /email/i }), 'person@example.com');
-  await userEvent.type(screen.getByLabelText('Password'), 'correct-password');
-  await userEvent.click(screen.getByText('Existing HomeAI password account'));
-  await userEvent.click(screen.getByRole('button', { name: 'Sign in and connect Google' }));
-
-  await waitFor(() => expect(mocks.linkGoogleIdentity).toHaveBeenCalledOnce());
-  expect(fetch).toHaveBeenCalledWith(
-    '/api/auth/login',
-    expect.objectContaining({ method: 'POST', credentials: 'include' }),
-  );
-  expect(mocks.push).toHaveBeenCalledWith('/chatbot');
-  vi.unstubAllGlobals();
-});
-
 it('delegates forgotten-password recovery to Identity Platform', async () => {
   mocks.requestPasswordReset.mockResolvedValue(undefined);
   render(<LoginPage />);
@@ -111,29 +85,4 @@ it('delegates forgotten-password recovery to Identity Platform', async () => {
 
   expect(mocks.requestPasswordReset).toHaveBeenCalledWith('person@example.com');
   expect(await screen.findByText(/reset email has been sent/i)).toBeInTheDocument();
-});
-
-it('can link the Firebase email identity to an existing HomeAI account', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(new Response('{}', { status: 200 })),
-  );
-  mocks.linkEmailIdentity.mockResolvedValue(undefined);
-  render(<LoginPage />);
-
-  await userEvent.type(screen.getByRole('textbox', { name: /email/i }), 'person@example.com');
-  await userEvent.type(screen.getByLabelText('Password'), 'correct-password');
-  await userEvent.click(screen.getByText('Existing HomeAI password account'));
-  await userEvent.type(
-    screen.getByLabelText('Identity Platform email password'),
-    'provider-password',
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Sign in and connect email identity' }));
-
-  await waitFor(() => expect(mocks.linkEmailIdentity).toHaveBeenCalledWith(
-    'person@example.com',
-    'provider-password',
-  ));
-  expect(mocks.push).toHaveBeenCalledWith('/chatbot');
-  vi.unstubAllGlobals();
 });

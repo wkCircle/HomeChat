@@ -173,14 +173,6 @@ export async function completeGoogleSignIn(): Promise<boolean> {
   return false;
 }
 
-export async function linkGoogleIdentity(): Promise<void> {
-  await linkFirebaseIdentity(await verifiedGoogleIdToken());
-}
-
-export async function linkEmailIdentity(email: string, password: string): Promise<void> {
-  await linkFirebaseIdentity(await verifiedEmailIdToken(email, password));
-}
-
 export async function updatePasswordLogin(
   email: string,
   currentPassword: string,
