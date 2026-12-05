@@ -9,6 +9,8 @@ import { SettingsPanel } from '@/components/SettingsPanel';
 import { ToolsMenu } from '@/components/ToolsMenu';
 import { DEFAULT_MODEL } from '@/lib/types';
 import { useChat } from '@/lib/useChat';
+import { NotificationBell } from '@/components/NotificationBell';
+import { invalidateCachedSessionCheck } from './ClientAuthGuard';
 
 function MenuIcon() {
   return (
@@ -198,12 +200,14 @@ export default function ChatPage() {
               type="button"
               onClick={() => void runAction(async () => {
                 await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
-                window.location.href = '/login';
+                invalidateCachedSessionCheck();
+                window.location.replace('/login');
               })}
               className="rounded-md px-3 py-2 text-sm text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700"
             >
               Logout
             </button>
+            <NotificationBell />
             <SettingsPanel preferences={chat.preferences} />
           </div>
         </header>

@@ -50,7 +50,8 @@ describe('chat preferences wiring', () => {
     resolve(json({ ...conversation, tool_settings: { web_search: true } }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled());
     expect(input).toHaveValue('Keep this draft');
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'general' }));
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveValue('light');
   });
