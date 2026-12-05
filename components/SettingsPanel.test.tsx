@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserSettingsController } from '@/lib/useUserSettings';
 import { SettingsPanel } from './SettingsPanel';
 
+const updatePassword = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/firebaseAuth', () => ({ updatePasswordLogin: updatePassword }));
+
 function controller(overrides: Partial<UserSettingsController> = {}): UserSettingsController {
   return {
     settings: { theme: 'dark', font_size: 'large', tool_defaults: { web_search: false }, created_at: null, updated_at: null },
@@ -24,7 +27,8 @@ describe('SettingsPanel', () => {
     render(<SettingsPanel preferences={preferences} />);
     expect(document.documentElement).toHaveClass('dark');
     expect(document.documentElement.style.fontSize).toBe('17px');
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'general' }));
     expect(screen.getByRole('combobox', { name: 'Theme' })).toHaveValue('dark');
     fireEvent.change(screen.getByRole('combobox', { name: 'Theme' }), { target: { value: 'light' } });
     expect(preferences.saveSettings).toHaveBeenCalledWith({ theme: 'light' });
@@ -40,8 +44,9 @@ describe('SettingsPanel', () => {
   it('traps keyboard focus, dismisses with Escape and restores scroll/focus', () => {
     document.body.style.overflow = 'auto';
     render(<SettingsPanel preferences={controller()} />);
-    const trigger = screen.getByRole('button', { name: 'Settings' });
+    const trigger = screen.getByRole('button', { name: 'Account' });
     trigger.focus(); fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'general' }));
     expect(document.body.style.overflow).toBe('hidden');
     fireEvent.keyDown(document, { key: 'Tab' });
     expect(screen.getByRole('button', { name: 'Close settings' })).toHaveFocus();
@@ -57,7 +62,8 @@ describe('SettingsPanel', () => {
   it('disables unknown or pending settings and exposes an explicit retry', () => {
     const preferences = controller({ settings: null, error: 'Settings unavailable' });
     const { rerender } = render(<SettingsPanel preferences={preferences} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'general' }));
     expect(screen.getByRole('combobox')).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('Settings unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'Retry loading settings' }));
@@ -67,5 +73,43 @@ describe('SettingsPanel', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Saving settings');
     fireEvent.click(screen.getByRole('button', { name: 'tools' }));
     expect(screen.getByRole('switch')).toBeDisabled();
+  });
+
+  it('opens account details and adds a password to the linked Google identity', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      user_id: '22222222-2222-4222-8222-222222222222',
+      username: 'Alice',
+      email: 'alice@example.test',
+      display_name: 'Alice Example',
+      is_active: true,
+      created_at: '2026-01-01T00:00:00Z',
+      google_connected: true,
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })));
+    updatePassword.mockResolvedValue(undefined);
+    render(<SettingsPanel preferences={controller()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+    expect(await screen.findByText('alice@example.test')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'correct-password' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm password'), {
+      target: { value: 'correct-password' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save password' }));
+
+    expect(updatePassword).toHaveBeenCalledWith(
+      'alice@example.test',
+      '',
+      'correct-password',
+    );
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('homeai:notifications') || '[]')).toEqual([
+      expect.objectContaining({
+        message: 'Password login added. Check your inbox to verify the login email.',
+      }),
+    ]));
   });
 });
