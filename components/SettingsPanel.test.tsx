@@ -6,10 +6,14 @@ import { SettingsPanel } from './SettingsPanel';
 const updatePassword = vi.hoisted(() => vi.fn());
 const connectGoogle = vi.hoisted(() => vi.fn());
 const disconnectGoogle = vi.hoisted(() => vi.fn());
+const notifyVerification = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/firebaseAuth', () => ({
   updatePasswordLogin: updatePassword,
   connectGoogleLogin: connectGoogle,
   disconnectGoogleLogin: disconnectGoogle,
+}));
+vi.mock('@/lib/notifications', () => ({
+  addEmailVerificationNotification: notifyVerification,
 }));
 
 function controller(overrides: Partial<UserSettingsController> = {}): UserSettingsController {
@@ -113,11 +117,7 @@ describe('SettingsPanel', () => {
       '',
       'correct-password',
     );
-    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem('homeai:notifications') || '[]')).toEqual([
-      expect.objectContaining({
-        message: 'Password login added. Check your inbox to verify the login email.',
-      }),
-    ]));
+    await vi.waitFor(() => expect(notifyVerification).toHaveBeenCalledOnce());
   });
 
   it('confirms Google disconnection beside the action with the current password', async () => {

@@ -214,15 +214,7 @@ export async function updatePasswordLogin(
     await linkFirebaseIdentity(await user.getIdToken(true));
     await linkWithCredential(user, EmailAuthProvider.credential(email, password));
     await sendEmailVerification(user);
-    const passwordCredential = await signInWithEmailAndPassword(
-      firebaseAuth,
-      email,
-      password,
-    );
-    await linkFirebaseIdentity(
-      await passwordCredential.user.getIdToken(true),
-      'password',
-    );
+    await linkFirebaseIdentity(await user.getIdToken(true), 'password');
   } finally {
     void signOut(firebaseAuth).catch(() => undefined);
   }

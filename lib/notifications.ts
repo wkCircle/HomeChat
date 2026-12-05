@@ -1,60 +1,51 @@
 export type AppNotification = {
   id: string;
+  kind: string;
   message: string;
-  read: boolean;
+  read_at: string | null;
+  created_at: string;
 };
 
-const STORAGE_KEY = 'homeai:notifications';
 export const HOMEAI_NOTIFICATION_EVENT = 'homeai:notification';
 
-function readNotifications(): AppNotification[] {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (!stored) return [];
-    const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (item): item is Omit<AppNotification, 'read'> & { read?: boolean } =>
-          typeof item === 'object'
-          && item !== null
-          && 'id' in item
-          && typeof item.id === 'string'
-          && 'message' in item
-          && typeof item.message === 'string',
-      )
-      .map((item) => ({ ...item, read: item.read === true }));
-  } catch {
-    return [];
+async function responseError(response: Response, fallback: string): Promise<Error> {
+  const body = await response.json().catch(() => ({}));
+  return new Error(body.detail || fallback);
+}
+
+export async function getNotifications(): Promise<AppNotification[]> {
+  const response = await fetch('/api/auth/notifications', { credentials: 'include' });
+  if (!response.ok) {
+    throw await responseError(response, 'Notifications could not be loaded');
   }
+  return response.json();
 }
 
-export function getNotifications(): AppNotification[] {
-  if (typeof window === 'undefined') return [];
-  return readNotifications();
+export async function addEmailVerificationNotification(): Promise<void> {
+  const response = await fetch('/api/auth/notifications/email-verification-required', {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    throw await responseError(response, 'Verification notification could not be created');
+  }
+  window.dispatchEvent(new Event(HOMEAI_NOTIFICATION_EVENT));
 }
 
-export function addNotification(message: string): void {
-  if (typeof window === 'undefined') return;
-  const notification = { id: crypto.randomUUID(), message, read: false };
-  const notifications = [...readNotifications(), notification];
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
-  window.dispatchEvent(new CustomEvent(HOMEAI_NOTIFICATION_EVENT, { detail: notifications }));
+export async function dismissNotification(id: string): Promise<void> {
+  const response = await fetch(`/api/auth/notifications/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!response.ok) throw await responseError(response, 'Notification could not be dismissed');
+  window.dispatchEvent(new Event(HOMEAI_NOTIFICATION_EVENT));
 }
 
-export function dismissNotification(id: string): void {
-  if (typeof window === 'undefined') return;
-  const notifications = readNotifications().filter((notification) => notification.id !== id);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
-  window.dispatchEvent(new CustomEvent(HOMEAI_NOTIFICATION_EVENT, { detail: notifications }));
-}
-
-export function markNotificationsRead(): void {
-  if (typeof window === 'undefined') return;
-  const notifications = readNotifications().map((notification) => ({
-    ...notification,
-    read: true,
-  }));
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications));
-  window.dispatchEvent(new CustomEvent(HOMEAI_NOTIFICATION_EVENT, { detail: notifications }));
+export async function markNotificationsRead(): Promise<void> {
+  const response = await fetch('/api/auth/notifications/read', {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!response.ok) throw await responseError(response, 'Notifications could not be marked read');
+  window.dispatchEvent(new Event(HOMEAI_NOTIFICATION_EVENT));
 }
