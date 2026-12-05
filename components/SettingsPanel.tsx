@@ -8,7 +8,7 @@ import {
   disconnectGoogleLogin,
   updatePasswordLogin,
 } from '@/lib/firebaseAuth';
-import { addNotification } from '@/lib/notifications';
+import { addEmailVerificationNotification } from '@/lib/notifications';
 
 type Size = UserSettings['font_size'];
 const SIZES: Size[] = ['small', 'medium', 'large'];
@@ -103,14 +103,16 @@ export function SettingsPanel({ preferences }: { preferences: UserSettingsContro
     setAccountNotice('');
     try {
       await updatePasswordLogin(account.email, currentPassword, newPassword);
+      const addingFirstPassword = !account.password_connected;
       const message = currentPassword
         ? 'Password changed successfully.'
-        : 'Password login added. Check your inbox to verify the login email.';
+        : 'Password added. Check your inbox to verify the login email.';
+      if (addingFirstPassword) await addEmailVerificationNotification();
       setAccountNotice(message);
-      addNotification(message);
       setNewPassword('');
       setConfirmPassword('');
       setCurrentPassword('');
+      setAccount((profile) => profile ? { ...profile, password_connected: true } : profile);
     } catch (error) {
       setAccountError(error instanceof Error ? error.message : 'Password could not be added');
     } finally {
@@ -133,7 +135,6 @@ export function SettingsPanel({ preferences }: { preferences: UserSettingsContro
       setAccount((profile) => profile ? { ...profile, google_connected: !connected } : profile);
       const message = connected ? 'Google sign-in disconnected.' : 'Google sign-in connected.';
       setAccountNotice(message);
-      addNotification(message);
       setGoogleActionPassword('');
       setGoogleAction(null);
     } catch (error) {

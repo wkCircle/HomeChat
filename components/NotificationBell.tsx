@@ -11,21 +11,27 @@ import {
 
 export function NotificationBell() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  const unreadCount = notifications.filter((notification) => !notification.read).length;
+  const unreadCount = notifications.filter((notification) => !notification.read_at).length;
 
   const close = () => {
     setOpen(false);
-    markNotificationsRead();
+    void markNotificationsRead().catch((caught) => {
+      setError(caught instanceof Error ? caught.message : 'Notifications could not be marked read');
+    });
   };
 
   useEffect(() => {
-    setNotifications(getNotifications());
-    const update = (event: Event) => {
-      const customEvent = event as CustomEvent<AppNotification[]>;
-      setNotifications(customEvent.detail);
+    const update = () => {
+      void getNotifications()
+        .then(setNotifications)
+        .catch((caught) => {
+          setError(caught instanceof Error ? caught.message : 'Notifications unavailable');
+        });
     };
+    update();
     window.addEventListener(HOMEAI_NOTIFICATION_EVENT, update);
     return () => window.removeEventListener(HOMEAI_NOTIFICATION_EVENT, update);
   }, []);
@@ -76,7 +82,7 @@ export function NotificationBell() {
             <ul className="space-y-2">
               {notifications.map((notification) => (
                 <li key={notification.id} className={`flex items-start gap-2 rounded-md p-2 ${
-                  notification.read
+                  notification.read_at
                     ? 'bg-gray-50 dark:bg-gray-700'
                     : 'bg-indigo-50 ring-1 ring-indigo-100 dark:bg-indigo-950 dark:ring-indigo-900'
                 }`}>
@@ -86,7 +92,7 @@ export function NotificationBell() {
                   <button
                     type="button"
                     aria-label="Dismiss notification"
-                    onClick={() => dismissNotification(notification.id)}
+                    onClick={() => void dismissNotification(notification.id)}
                     className="rounded px-1 text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-600"
                   >
                     ×
@@ -95,6 +101,7 @@ export function NotificationBell() {
               ))}
             </ul>
           )}
+          {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
         </div>
       )}
     </div>
