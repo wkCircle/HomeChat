@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   registerWithEmail: vi.fn(),
   requestPasswordReset: vi.fn(),
+  resendVerificationEmail: vi.fn(),
   signInWithEmail: vi.fn(),
   signInWithGoogle: vi.fn(),
   completeGoogleSignIn: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('../../lib/firebaseAuth', () => ({
   registerWithEmail: mocks.registerWithEmail,
   requestPasswordReset: mocks.requestPasswordReset,
+  resendVerificationEmail: mocks.resendVerificationEmail,
   signInWithEmail: mocks.signInWithEmail,
   signInWithGoogle: mocks.signInWithGoogle,
   completeGoogleSignIn: mocks.completeGoogleSignIn,
@@ -85,4 +87,23 @@ it('delegates forgotten-password recovery to Identity Platform', async () => {
 
   expect(mocks.requestPasswordReset).toHaveBeenCalledWith('person@example.com');
   expect(await screen.findByText(/reset email has been sent/i)).toBeInTheDocument();
+});
+
+it('offers verification resend with a server-provided cooldown', async () => {
+  mocks.signInWithEmail.mockRejectedValue(new Error(
+    'Verify your email, then sign in again. You can resend the email below.',
+  ));
+  mocks.resendVerificationEmail.mockResolvedValue(60);
+  render(<LoginPage />);
+
+  await userEvent.type(screen.getByRole('textbox', { name: /email/i }), 'person@example.com');
+  await userEvent.type(screen.getByLabelText('Password'), 'correct-password');
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in with email' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Resend verification email' }));
+
+  expect(mocks.resendVerificationEmail).toHaveBeenCalledWith(
+    'person@example.com',
+    'correct-password',
+  );
+  expect(await screen.findByRole('button', { name: 'Resend available in 60s' })).toBeDisabled();
 });
