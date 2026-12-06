@@ -6,6 +6,7 @@ import {
   registerWithEmail,
   completeGoogleSignIn,
   requestPasswordReset,
+  resendVerificationEmail,
   signInWithEmail,
   signInWithGoogle,
 } from '../../lib/firebaseAuth';
@@ -21,6 +22,8 @@ function LoginPageInner() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [isLoading, setLoading] = useState(false);
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(0);
   const redirectChecked = useRef(false);
 
   useEffect(() => {
@@ -37,6 +40,12 @@ function LoginPageInner() {
       .finally(() => setLoading(false));
   }, [router]);
 
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = window.setTimeout(() => setResendSeconds((value) => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendSeconds]);
+
   async function exchangeErrorLabel(operation: () => Promise<void>, fallback: string) {
     setError('');
     setNotice('');
@@ -45,7 +54,9 @@ function LoginPageInner() {
       await operation();
       router.push('/chatbot');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : fallback);
+      const message = caught instanceof Error ? caught.message : fallback;
+      setError(message);
+      if (message.includes('Verify your email')) setVerificationPending(true);
     } finally {
       setLoading(false);
     }
@@ -62,7 +73,9 @@ function LoginPageInner() {
         setNotice('Verification email sent. Verify it, then sign in.');
         setMode('sign-in');
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Registration failed');
+        setError(
+          caught instanceof Error ? translateAuthError(caught) : 'Registration failed',
+        );
       } finally {
         setLoading(false);
       }
@@ -83,6 +96,7 @@ function LoginPageInner() {
       setError('Enter your email first');
       return;
     }
+
     setError('');
     setNotice('');
     setLoading(true);
@@ -92,6 +106,31 @@ function LoginPageInner() {
       // Keep the response generic so it cannot reveal account existence.
     } finally {
       setNotice('If an Identity Platform account exists, a reset email has been sent.');
+      setLoading(false);
+    }
+  }
+
+  async function handleVerificationResend() {
+    if (!email || !password) {
+      setError('Enter your email and password to resend verification.');
+      return;
+    }
+    setError('');
+    setNotice('');
+    setLoading(true);
+    try {
+      setResendSeconds(await resendVerificationEmail(email, password));
+      setVerificationPending(true);
+      setNotice('Verification email sent. Check your inbox and spam folder.');
+    } catch (caught) {
+      const typed = caught as Error & { retryAfter?: number };
+      if (typed.retryAfter) setResendSeconds(typed.retryAfter);
+      setError(
+        typed instanceof Error
+          ? translateAuthError(typed)
+          : 'Verification email could not be sent',
+      );
+    } finally {
       setLoading(false);
     }
   }
@@ -198,6 +237,23 @@ function LoginPageInner() {
 
         {notice && <p className="text-sm text-green-700 dark:text-green-400">{notice}</p>}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        {verificationPending && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950">
+            <p className="text-amber-800 dark:text-amber-200">
+              Your email still needs verification. Enter your password and resend if needed.
+            </p>
+            <button
+              type="button"
+              disabled={isLoading || resendSeconds > 0 || !email || !password}
+              onClick={() => void handleVerificationResend()}
+              className="mt-2 rounded-md border border-amber-300 px-3 py-1.5 text-amber-900 disabled:opacity-50 dark:border-amber-700 dark:text-amber-100"
+            >
+              {resendSeconds > 0
+                ? `Resend available in ${resendSeconds}s`
+                : 'Resend verification email'}
+            </button>
+          </div>
+        )}
         {search.get('expired') && !error && (
           <p role="alert" className="text-sm text-red-600">
             Session expired — please sign in again.
@@ -207,6 +263,16 @@ function LoginPageInner() {
       </div>
     </div>
   );
+}
+
+function translateAuthError(error: Error): string {
+  if (error.message.includes('too-many-requests')) {
+    return 'Too many email attempts. Please wait before trying again.';
+  }
+  if (error.message.includes('email-already-in-use')) {
+    return 'This email is already registered. Sign in or reset the password.';
+  }
+  return error.message;
 }
 
 export default function LoginPage() {

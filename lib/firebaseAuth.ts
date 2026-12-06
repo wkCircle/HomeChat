@@ -125,9 +125,8 @@ async function verifiedEmailIdToken(email: string, password: string): Promise<st
   const firebaseAuth = auth();
   const credential = await signInWithEmailAndPassword(firebaseAuth, email, password);
   if (!credential.user.emailVerified) {
-    await sendEmailVerification(credential.user);
     await signOut(firebaseAuth);
-    throw new Error('Verify your email, then sign in again');
+    throw new Error('Verify your email, then sign in again. You can resend the email below.');
   }
   const idToken = await credential.user.getIdToken(true);
   await signOut(firebaseAuth);
@@ -153,8 +152,46 @@ async function linkFirebaseIdentity(
 export async function registerWithEmail(email: string, password: string): Promise<void> {
   const firebaseAuth = auth();
   const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password);
+  await reserveVerificationEmail(await credential.user.getIdToken(true));
   await sendEmailVerification(credential.user);
   await signOut(firebaseAuth);
+}
+
+async function reserveVerificationEmail(idToken: string): Promise<number> {
+  const response = await fetch('/api/auth/verification/resend', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ id_token: idToken }),
+  });
+  if (!response.ok) {
+    const retryAfter = Number(response.headers.get('retry-after') || '60');
+    const body = await response.json().catch(() => ({}));
+    const error = new Error(body.detail || 'Verification email could not be requested');
+    Object.assign(error, { retryAfter });
+    throw error;
+  }
+  const body = await response.json();
+  return Number(body.retry_after_seconds || 60);
+}
+
+export async function resendVerificationEmail(
+  email: string,
+  password: string,
+): Promise<number> {
+  const firebaseAuth = auth();
+  const credential = await signInWithEmailAndPassword(firebaseAuth, email, password);
+  if (credential.user.emailVerified) {
+    await signOut(firebaseAuth);
+    throw new Error('This email is already verified. Please sign in normally.');
+  }
+  try {
+    const cooldown = await reserveVerificationEmail(await credential.user.getIdToken(true));
+    await sendEmailVerification(credential.user);
+    return cooldown;
+  } finally {
+    await signOut(firebaseAuth);
+  }
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
