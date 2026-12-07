@@ -128,6 +128,22 @@ it.each(['success', 'error'] as const)('renders web-search action and %s using e
   expect(screen.getByText(/Provider metadata, not raw page bodies/)).toBeInTheDocument();
 });
 
+it('styles stream tool errors for dark mode without changing the light classes', () => {
+  render(<MessageList messages={[{
+    id: 'tool-error',
+    role: 'assistant',
+    parts: [{ type: 'error', message: 'Tool call failed.' }],
+  }]} />);
+
+  expect(screen.getByText('⚠ Tool call failed.')).toHaveClass(
+    'bg-red-50',
+    'text-red-600',
+    'dark:bg-red-950',
+    'dark:text-red-300',
+    'dark:ring-red-900',
+  );
+});
+
 it('renders a pending search only when an actual start event exists', () => {
   render(<MessageList messages={[{id: 'search', role: 'assistant', parts: [{
     type: 'function_call_start', calls: {'0': {id: 'call', name: 'web_search', args: {}}},
