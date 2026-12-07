@@ -69,4 +69,30 @@
     width: 100% !important;
     max-width: 100% !important;
   }
+  .dark .artifact-plot-wrapper .plotly .bg,
+  .dark .artifact-plot-wrapper .plotly .plot_bg {
+    fill: #111827 !important;
+  }
+  .dark .artifact-plot-wrapper .main-svg:first-of-type {
+    background: #111827 !important;
+  }
+  .dark .artifact-plot-wrapper .plotly .xtick text,
+  .dark .artifact-plot-wrapper .plotly .ytick text,
+  .dark .artifact-plot-wrapper .plotly .gtitle,
+  .dark .artifact-plot-wrapper .plotly .xtitle,
+  .dark .artifact-plot-wrapper .plotly .ytitle,
+  .dark .artifact-plot-wrapper .plotly .legendtext,
+  .dark .artifact-plot-wrapper .plotly .cbtitle text {
+    fill: #d1d5db !important;
+  }
+  .dark .artifact-plot-wrapper .plotly .gridlayer path,
+  .dark .artifact-plot-wrapper .plotly .zerolinelayer path {
+    stroke: #374151 !important;
+  }
+  .dark .artifact-plot-wrapper .modebar-btn path {
+    fill: #9ca3af !important;
+  }
+  .dark .artifact-plot-wrapper .modebar-btn:hover path {
+    fill: #e5e7eb !important;
+  }
 }

@@ -4,8 +4,8 @@ import ArtifactRenderer from './ArtifactRenderer';
 import * as tabular from '@/lib/tabular';
 
 vi.mock('next/dynamic', () => ({
-  default: () => function PlotMock({ data }: { data: unknown[] }) {
-    return <div data-testid="plotly-chart" data-series={data.length} />;
+  default: () => function PlotMock({ data, layout }: { data: unknown[]; layout: Record<string, unknown> }) {
+    return <div data-testid="plotly-chart" data-series={data.length} data-traces={JSON.stringify(data)} data-layout={JSON.stringify(layout)} />;
   },
 }));
 
@@ -30,6 +30,64 @@ describe('ArtifactRenderer', () => {
     );
 
     expect(screen.getByTestId('plotly-chart')).toHaveAttribute('data-series', '1');
+  });
+
+  it('applies a readable dark Plotly theme while preserving trace colors', async () => {
+    document.documentElement.classList.add('dark');
+    try {
+      render(
+        <ArtifactRenderer
+          artifact={{
+            type: 'graph',
+            renderer: 'plotly',
+            format: 'json',
+            data: {
+              data: [{ type: 'scatter', marker: { color: '#123456' } }],
+            },
+          }}
+        />,
+      );
+
+      const chart = screen.getByTestId('plotly-chart');
+      const layout = JSON.parse(chart.getAttribute('data-layout') ?? '{}');
+      expect(layout.template).toBe('plotly_dark');
+      expect(layout.paper_bgcolor).toBe('#111827');
+      expect(layout.plot_bgcolor).toBe('#111827');
+      expect(layout.font.color).toBe('#e5e7eb');
+      expect(layout.colorway).toContain('#60a5fa');
+      expect(JSON.parse(chart.getAttribute('data-traces') ?? '[]')[0].marker.color).toBe('#123456');
+    } finally {
+      document.documentElement.classList.remove('dark');
+    }
+  });
+
+  it('preserves a supplied dark-friendly palette and explicit chart margins', () => {
+    document.documentElement.classList.add('dark');
+    try {
+      render(
+        <ArtifactRenderer
+          artifact={{
+            type: 'graph',
+            renderer: 'plotly',
+            format: 'json',
+            data: {
+              props: {
+                figure: {
+                  data: [{ type: 'bar', y: [1] }],
+                  layout: { colorway: ['#abcdef'], margin: { b: 80 } },
+                },
+              },
+            },
+          }}
+        />,
+      );
+
+      const layout = JSON.parse(screen.getByTestId('plotly-chart').getAttribute('data-layout') ?? '{}');
+      expect(layout.colorway).toEqual(['#abcdef']);
+      expect(layout.margin).toMatchObject({ b: 80, l: 36 });
+    } finally {
+      document.documentElement.classList.remove('dark');
+    }
   });
 
   it('renders a restored table payload', () => {

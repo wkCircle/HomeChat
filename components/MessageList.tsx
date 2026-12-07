@@ -97,13 +97,13 @@ function toolLabel(name: string | undefined, action: unknown): string {
 function FuncCallStartBlock({ part, isResolved }: { part: FuncCallStartPart; isResolved: boolean }) {
   const calls = Object.values(part.calls) as { name?: string; args?: Record<string, unknown> }[];
   return (
-    <div className="my-1 space-y-0.5 text-xs text-gray-400">
+    <div className="my-1 space-y-0.5 text-xs text-gray-400 dark:text-gray-300">
       {calls.map((c, i) => (
-        <details key={i} className="rounded border border-gray-200 bg-gray-50 px-2 py-1">
+        <details key={i} className="rounded border border-gray-200 bg-gray-50 px-2 py-1 dark:border-gray-700 dark:bg-gray-800">
           <summary className="cursor-pointer select-none">
             {isResolved ? `Called ${toolLabel(c.name, c.args)}` : `Calling ${toolLabel(c.name, c.args)}…`}
           </summary>
-          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-gray-100 p-2 text-gray-600">
+          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-gray-100 p-2 text-gray-600 dark:bg-gray-900 dark:text-gray-300">
             {JSON.stringify(c.args ?? {}, null, 2)}
           </pre>
         </details>
@@ -116,13 +116,15 @@ function FuncCallEndBlock({ part }: { part: FuncCallEndPart }) {
   const action = part.content !== null && typeof part.content === 'object' && 'action' in part.content
     ? part.content.action : undefined;
   const icon = part.status === 'success' ? '✓' : '✗';
-  const color = part.status === 'success' ? 'text-green-700' : 'text-red-700';
+  const color = part.status === 'success'
+    ? 'text-green-700 dark:text-green-300'
+    : 'text-red-700 dark:text-red-300';
   return (
-    <details className="my-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-xs">
+    <details className="my-1 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-800">
       <summary className={`cursor-pointer font-medium select-none ${color}`}>
         {icon} {toolLabel(part.name, action)} — {part.status}
       </summary>
-      <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-gray-100 p-2 text-gray-700">
+      <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-gray-100 p-2 text-gray-700 dark:bg-gray-900 dark:text-gray-200">
         {typeof part.content === 'string' ? part.content : JSON.stringify(part.content, null, 2)}
       </pre>
     </details>
