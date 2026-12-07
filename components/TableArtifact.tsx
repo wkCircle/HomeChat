@@ -21,8 +21,13 @@ function TableViewer({ table }: { table: TableView }) {
   const size = typeof props['size'] === 'string' ? props['size'] : 'sm';
 
   const textSize = size === 'sm' ? 'text-xs' : size === 'lg' ? 'text-sm' : 'text-xs';
-  const tableBorder = bordered ? 'border border-gray-200' : '';
-  const trBase = `${striped ? 'odd:bg-white even:bg-gray-50' : ''} ${hover ? 'hover:bg-gray-100' : ''}`.trim();
+  const tableBorder = bordered ? 'border border-gray-200 dark:border-gray-700' : '';
+  const trBase = [
+    striped ? 'odd:bg-white even:bg-gray-50 dark:odd:bg-gray-900 dark:even:bg-gray-800' : '',
+    hover ? 'hover:bg-gray-100 dark:hover:bg-gray-700' : '',
+  ].filter(Boolean).join(' ');
+  const toolbarButton = 'inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700';
+  const paginationButton = 'inline-flex items-center rounded px-2 py-0.5 text-[11px] text-gray-700 hover:bg-gray-100 disabled:opacity-40 dark:text-gray-200 dark:hover:bg-gray-700';
 
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -77,9 +82,9 @@ function TableViewer({ table }: { table: TableView }) {
   const renderTable = (inFullscreen = false) => {
     const visibleRows = Array.from({ length: endIdx - startIdx }, (_, index) => startIdx + index);
     return (
-      <div className={`w-full max-w-full ${responsive ? 'overflow-auto' : ''} rounded border border-gray-200`} style={{ touchAction: 'pan-x pan-y' }}>
+      <div className={`w-full max-w-full ${responsive ? 'overflow-auto' : ''} rounded border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900`} style={{ touchAction: 'pan-x pan-y' }}>
         {/* Toolbar that shares scroll width with the table */}
-        <div className="flex flex-col gap-2 border-b bg-gray-50 px-2 py-1 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 border-b border-gray-200 bg-gray-50 px-2 py-1 sm:flex-row sm:items-center sm:justify-between dark:border-gray-700 dark:bg-gray-800">
           {/* Left: actions */}
           <div className="flex flex-wrap items-center gap-1">
             <button
@@ -87,7 +92,7 @@ function TableViewer({ table }: { table: TableView }) {
               onClick={doCopy}
               title={copied ? 'Copied!' : 'Copy as CSV'}
               aria-label="Copy as CSV"
-              className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+              className={toolbarButton}
             >
               {/* Copy icon */}
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-4 w-4">
@@ -100,7 +105,7 @@ function TableViewer({ table }: { table: TableView }) {
               onClick={doDownload}
               title="Download CSV"
               aria-label="Download CSV"
-              className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+              className={toolbarButton}
             >
               {/* Download icon */}
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-4 w-4">
@@ -114,7 +119,7 @@ function TableViewer({ table }: { table: TableView }) {
                 onClick={() => setOpen(true)}
                 title="Fullscreen"
                 aria-label="Open fullscreen table"
-                className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-gray-700 hover:bg-gray-100"
+                className={toolbarButton}
               >
                 {/* Expand icon */}
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-4 w-4">
@@ -125,7 +130,7 @@ function TableViewer({ table }: { table: TableView }) {
             )}
           </div>
           {/* Right: showing, page size, pagination */}
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-600">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-600 dark:text-gray-300">
             <span className="hidden sm:inline">Showing {totalRows ? startIdx + 1 : 0}–{endIdx} of {totalRows} rows</span>
             <label className="flex items-center gap-1">
               <span className="hidden sm:inline">Rows per page</span>
@@ -146,7 +151,7 @@ function TableViewer({ table }: { table: TableView }) {
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={currentPage <= 1}
-                className="inline-flex items-center rounded px-2 py-0.5 text-[11px] text-gray-700 hover:bg-gray-100 disabled:opacity-40"
+                className={paginationButton}
                 aria-label="Previous page"
               >
                 Prev
@@ -156,7 +161,7 @@ function TableViewer({ table }: { table: TableView }) {
                 type="button"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={currentPage >= totalPages}
-                className="inline-flex items-center rounded px-2 py-0.5 text-[11px] text-gray-700 hover:bg-gray-100 disabled:opacity-40"
+                className={paginationButton}
                 aria-label="Next page"
               >
                 Next
@@ -166,23 +171,23 @@ function TableViewer({ table }: { table: TableView }) {
         </div>
         <table className={`min-w-full table-auto text-left ${textSize} ${tableBorder}`}>
           {title ? (
-            <caption className="caption-top border-b bg-gray-50 px-3 py-2 text-sm font-medium text-gray-700 text-left">
+            <caption className="caption-top border-b border-gray-200 bg-gray-50 px-3 py-2 text-left text-sm font-medium text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
               {title}
             </caption>
           ) : null}
-          <thead className="bg-gray-50 text-gray-600">
+          <thead className="bg-gray-50 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
             <tr>
               {columnLabels.map((label, i) => (
-                <th key={i} className={`px-2 py-1 font-medium ${bordered ? 'border border-gray-200' : ''}`}>{label}</th>
+                <th key={i} className={`px-2 py-1 font-medium ${bordered ? 'border border-gray-200 dark:border-gray-700' : ''}`}>{label}</th>
               ))}
             </tr>
           </thead>
-          <tbody className={`text-gray-700 ${bordered ? 'border-t border-gray-200' : ''}`}>
+          <tbody className={`text-gray-700 dark:text-gray-200 ${bordered ? 'border-t border-gray-200 dark:border-gray-700' : ''}`}>
             {totalRows === 0 && <tr><td colSpan={Math.max(columnKeys.length, 1)} className="px-2 py-3">No rows</td></tr>}
             {visibleRows.map((r, i) => (
               <tr key={i} className={trBase}>
                 {columnKeys.map((_, j) => (
-                  <td key={j} className={`max-w-[14rem] px-2 py-1 align-top whitespace-pre-wrap break-words ${bordered ? 'border border-gray-200' : ''}`}>{tableCellText(table.cell(r, j))}</td>
+                  <td key={j} className={`max-w-[14rem] px-2 py-1 align-top whitespace-pre-wrap break-words ${bordered ? 'border border-gray-200 dark:border-gray-700' : ''}`}>{tableCellText(table.cell(r, j))}</td>
                 ))}
               </tr>
             ))}
@@ -220,7 +225,7 @@ function TableViewer({ table }: { table: TableView }) {
 
   return (
     <>
-      {actionError && <p role="alert" className="text-sm text-red-700">{actionError}</p>}
+      {actionError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{actionError}</p>}
       {renderTable()}
       {renderModal()}
     </>
