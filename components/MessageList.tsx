@@ -216,7 +216,7 @@ const AssistantMessage = memo(function AssistantMessage({ msg, isLoading, isComp
               return <MonitorBlock key={i} part={part} />;
             case StreamTypeEnum.ERROR:
               return (
-                <p key={i} className="rounded bg-red-50 px-2 py-1 text-xs text-red-600">
+                <p key={i} className="rounded bg-red-50 px-2 py-1 text-xs text-red-600 dark:bg-red-950 dark:text-red-300 dark:ring-1 dark:ring-inset dark:ring-red-900">
                   ⚠ {part.message}
                 </p>
               );
